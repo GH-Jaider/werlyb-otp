@@ -3,7 +3,7 @@ import { getCollection, render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import PartidaFila from '../../components/PartidaFila.astro';
 import { SERIE } from '../../data/serie';
-import { loading, splash } from '../../lib/ddragon';
+import { cuadrado, splash } from '../../lib/ddragon';
 import { partidasDe } from '../../lib/partidas';
 import { acentoDe, ROJO_MARCA } from '../../lib/paleta';
 import { youtubeId } from '../../lib/video';
@@ -29,15 +29,6 @@ const num = String(d.orden).padStart(2, '0');
 // rojo de marca hace de acento
 const acento = acentoDe(d.campeon, d.acento) ?? ROJO_MARCA;
 
-// Cada vecino (anterior/siguiente) lleva SU PROPIO acento, no el de esta
-// página: se empaquetan juntos para que solo haya que comprobar un valor
-// (si el vecino existe, ya trae su color resuelto)
-function vecinoCon(v: typeof anterior) {
-  if (!v) return null;
-  return { entrada: v, acento: acentoDe(v.data.campeon, v.data.acento) ?? ROJO_MARCA };
-}
-const vecinoAnterior = vecinoCon(anterior);
-const vecinoSiguiente = vecinoCon(siguiente);
 const { Content } = await render(episodio);
 const hayNotas = Boolean(episodio.body?.trim());
 
@@ -82,6 +73,7 @@ const hayStats = partidasTotales != null || balance !== null || kdaArco != null;
 
 const winrate =
   resumen && resumen.partidas > 0 ? Math.round((resumen.victorias / resumen.partidas) * 100) : null;
+const colas = datos ? [...new Set(datos.partidas.map((p) => p.cola))] : [];
 const cuentasUsadas = datos ? [...new Set(datos.partidas.map((p) => p.cuenta))] : [];
 const actualizado = datos
   ? new Date(datos.actualizado)
@@ -100,6 +92,8 @@ const videos = d.videos.map((v, i) => ({
   ytId: youtubeId(v.url),
 }));
 ---
+
+
 
 <Base
   titulo={`EP.${num} · ${d.nombreCampeon} · ${SERIE.titulo}`}
@@ -123,13 +117,13 @@ const videos = d.videos.map((v, i) => ({
     </div>
     <div class="velo" aria-hidden="true"></div>
     <div class="contenedor titulo-ep">
-      <p class="etiqueta linea-ep">
+      <p class="linea-ep">
         <span class="num">Episodio {num}</span>
-        {rango && <span class="fechas-ep"><span class="sep">·</span> {rango}</span>}
+        {rango && <span class="fechas-ep"> · {rango}</span>}
       </p>
       <h1 class="titular nombre">{d.nombreCampeon}</h1>
-      {d.tituloCampeon && <p class="apodo">{d.tituloCampeon}</p>}
       <p class="coach-linea">
+        {d.tituloCampeon && <span class="apodo">{d.tituloCampeon} · </span>}
         {
           d.coach ? (
             <>
@@ -141,7 +135,7 @@ const videos = d.videos.map((v, i) => ({
               ) : (
                 <b>{d.coach}</b>
               )}{' '}
-              de coach{d.rolCoach && <span class="coach-rol"> · {d.rolCoach}</span>}
+              de coach{d.rolCoach && <span class="coach-rol">, {d.rolCoach}</span>}
             </>
           ) : (
             <span class="sin-coach">coach por confirmar</span>
@@ -152,223 +146,189 @@ const videos = d.videos.map((v, i) => ({
   </header>
 
   <main id="contenido" class="contenedor cuerpo">
-    <div class="principal">
-      {
-        hayStats && (
-          <section class="marcador" aria-label="Stats del arco">
-            {
-              partidasTotales != null && (
-                <div class="stat">
-                  <b>{partidasTotales}</b>
-                  <span class="stat-eti">partidas</span>
-                </div>
-              )
-            }
-            {
-              balance && (
-                <div class="stat">
-                  <b>{balance}</b>
-                  <span class="stat-eti">balance</span>
-                </div>
-              )
-            }
-            {
-              winrate != null && (
-                <div class="stat">
-                  <b>{winrate} %</b>
-                  <span class="stat-eti">winrate</span>
-                </div>
-              )
-            }
-            {
-              kdaArco != null && (
-                <div class="stat">
-                  <b>{kdaArco.toFixed(1)}</b>
-                  <span class="stat-eti">KDA</span>
-                </div>
-              )
-            }
-          </section>
-        )
-      }
+    {
+      hayStats && (
+        <section class="marcador" aria-label="Stats del arco">
+          {
+            partidasTotales != null && (
+              <div class="stat">
+                <b>{partidasTotales}</b>
+                <span class="stat-eti">partidas</span>
+              </div>
+            )
+          }
+          {
+            balance && (
+              <div class="stat">
+                <b>{balance}</b>
+                <span class="stat-eti">balance</span>
+              </div>
+            )
+          }
+          {
+            winrate != null && (
+              <div class="stat">
+                <b>{winrate} %</b>
+                <span class="stat-eti">winrate</span>
+              </div>
+            )
+          }
+          {
+            kdaArco != null && (
+              <div class="stat">
+                <b>{kdaArco.toFixed(1)}</b>
+                <span class="stat-eti">KDA</span>
+              </div>
+            )
+          }
+        </section>
+      )
+    }
 
-      {
-        videos.length > 0 && (
-          <section class="videos" aria-label="Vídeos del arco">
-            <h2 class="etiqueta lista-titulo">
-              El arco · {videos.length} {videos.length === 1 ? 'vídeo' : 'vídeos'}
-            </h2>
-            <div
-              class="videos-parrilla"
-              data-solo={videos.length === 1 ? 'si' : undefined}
-              data-n={String(videos.length)}
-            >
-              {videos.map((v) => (
-                <a class="video-carta" href={v.url} target="_blank" rel="noopener">
-                  <div class="arte v-thumb">
-                    {v.ytId ? (
-                      <img
-                        src={`https://i.ytimg.com/vi/${v.ytId}/hqdefault.jpg`}
-                        alt=""
-                        loading={v.n <= 2 ? 'eager' : 'lazy'}
-                        width="480"
-                        height="360"
-                      />
-                    ) : (
-                      <span class="v-hueco" />
-                    )}
-                    <span class="v-play" aria-hidden="true">
-                      ▶
-                    </span>
-                  </div>
-                  <div class="v-pie">
-                    <span class="v-num">{String(v.n).padStart(2, '0')}</span>
-                    <p class="v-titulo">{v.titulo}</p>
-                    {v.fecha && <span class="v-fecha">{fechaCorta(v.fecha)}</span>}
-                  </div>
-                </a>
-              ))}
-            </div>
-          </section>
-        )
-      }
+    {
+      videos.length > 0 && (
+        <section class="videos" aria-label="Vídeos del arco">
+          <div class="sub-cab">
+            <h2 class="titular sub-titulo">El arco</h2>
+            <span class="sub-meta">
+              {videos.length} {videos.length === 1 ? 'vídeo' : 'vídeos'}
+            </span>
+          </div>
+          <div class="videos-parrilla" data-n={String(videos.length)}>
+            {videos.map((v) => (
+              <a class="video-carta" href={v.url} target="_blank" rel="noopener">
+                <div class="v-thumb">
+                  {v.ytId ? (
+                    <img
+                      src={`https://i.ytimg.com/vi/${v.ytId}/hqdefault.jpg`}
+                      alt=""
+                      loading={v.n <= 2 ? 'eager' : 'lazy'}
+                      width="480"
+                      height="360"
+                    />
+                  ) : (
+                    <span class="v-hueco" />
+                  )}
+                </div>
+                <div class="v-pie">
+                  <span class="v-num">{String(v.n).padStart(2, '0')}</span>
+                  <p class="v-titulo">{v.titulo}</p>
+                  {v.fecha && <span class="v-fecha">{fechaCorta(v.fecha)}</span>}
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )
+    }
 
-      {
-        resumen && datos && (
-          <section class="partidas" aria-label="Partidas del arco">
-            <div class="partidas-cabecera">
-              <h2 class="etiqueta lista-titulo">
-                Las partidas · {resumen.partidas}
-              </h2>
-              <span class="partidas-resumen">
-                {resumen.victorias}V–{resumen.derrotas}D
-                {winrate != null && ` · ${winrate} % WR`} · {resumen.kda} KDA
-              </span>
-            </div>
-            <ol class="partidas-lista">
-              {datos.partidas.map((p) => (
-                <PartidaFila partida={p} />
-              ))}
-            </ol>
-            <p class="partidas-fuente">
-              Datos de la API oficial de Riot · {cuentasUsadas.length === 1 ? 'cuenta' : 'cuentas'}{' '}
-              {cuentasUsadas.join(' · ')} · actualizado {actualizado}
-            </p>
-          </section>
-        )
-      }
+    {
+      resumen && datos && (
+        <section class="partidas" aria-label="Partidas del arco">
+          <div class="sub-cab">
+            <h2 class="titular sub-titulo">Las partidas</h2>
+            <span class="sub-meta">
+              {colas.length === 1 ? `${resumen.partidas} en ${colas[0]}` : resumen.partidas}
+            </span>
+          </div>
+          <ol class="partidas-lista">
+            {datos.partidas.map((p) => (
+              <PartidaFila partida={p} />
+            ))}
+          </ol>
+          <p class="partidas-fuente">
+            Datos de la API oficial de Riot · {cuentasUsadas.length === 1 ? 'cuenta' : 'cuentas'}{' '}
+            {cuentasUsadas.join(' · ')} · actualizado {actualizado}
+          </p>
+        </section>
+      )
+    }
 
+    <article class="notas">
+      <div class="sub-cab">
+        <h2 class="titular sub-titulo">Notas del arco</h2>
+      </div>
       {
         hayNotas ? (
-          <article class="notas">
-            <h2 class="etiqueta">Notas del arco</h2>
-            <div class="prosa">
-              <Content />
-            </div>
-          </article>
+          <div class="prosa">
+            <Content />
+          </div>
         ) : (
-          <div class="pendiente-caja">
-            <p>
-              {d.videos.length > 0
-                ? 'De este arco no hay notas: íbamos a escribirlas, pero empezó el siguiente vídeo.'
-                : 'Ni vídeos ni notas todavía. La serie va más rápido que nosotros.'}
-            </p>
-          </div>
+          <p class="pendiente">
+            {d.videos.length > 0
+              ? 'De este arco no hay notas: íbamos a escribirlas, pero empezó el siguiente vídeo.'
+              : 'Ni vídeos ni notas todavía. La serie va más rápido que nosotros.'}
+          </p>
         )
       }
+    </article>
 
+    {
+      ((d.build && d.build.length > 0) || (d.runas && d.runas.length > 0)) && (
+        <section class="build-coach" aria-label="Build del coach">
+          {
+            d.build && d.build.length > 0 && (
+              <div>
+                <h2 class="titular sub-titulo">Build del coach</h2>
+                <ol class="lista">
+                  {d.build.map((item) => (
+                    <li>{item}</li>
+                  ))}
+                </ol>
+              </div>
+            )
+          }
+          {
+            d.runas && d.runas.length > 0 && (
+              <div>
+                <h2 class="titular sub-titulo">Runas</h2>
+                <ul class="lista">
+                  {d.runas.map((item) => (
+                    <li>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            )
+          }
+        </section>
+      )
+    }
+
+    <nav class="vecinos" aria-label="Más episodios">
       {
-        ((d.build && d.build.length > 0) || (d.runas && d.runas.length > 0)) && (
-          <section class="build-coach" aria-label="Build del coach">
-            {
-              d.build && d.build.length > 0 && (
-                <div>
-                  <h2 class="etiqueta">Build del coach</h2>
-                  <ol class="lista">
-                    {d.build.map((item) => (
-                      <li>{item}</li>
-                    ))}
-                  </ol>
-                </div>
-              )
-            }
-            {
-              d.runas && d.runas.length > 0 && (
-                <div>
-                  <h2 class="etiqueta">Runas</h2>
-                  <ul class="lista">
-                    {d.runas.map((item) => (
-                      <li>{item}</li>
-                    ))}
-                  </ul>
-                </div>
-              )
-            }
-          </section>
+        anterior ? (
+          <a class="vecino" href={`/ep/${anterior.id}/`}>
+            <img src={cuadrado(anterior.data.campeon)} alt="" loading="lazy" width="44" height="44" />
+            <span class="vecino-texto">
+              <span class="vecino-eti">
+                <span aria-hidden="true">←</span> Anterior · EP.{String(anterior.data.orden).padStart(2, '0')}
+              </span>
+              <span class="vecino-nombre titular">{anterior.data.nombreCampeon}</span>
+            </span>
+          </a>
+        ) : (
+          <span />
         )
       }
-    </div>
+      {
+        siguiente && (
+          <a class="vecino derecha" href={`/ep/${siguiente.id}/`}>
+            <span class="vecino-texto">
+              <span class="vecino-eti">
+                Siguiente · EP.{String(siguiente.data.orden).padStart(2, '0')}{' '}
+                <span aria-hidden="true">→</span>
+              </span>
+              <span class="vecino-nombre titular">{siguiente.data.nombreCampeon}</span>
+            </span>
+            <img src={cuadrado(siguiente.data.campeon)} alt="" loading="lazy" width="44" height="44" />
+          </a>
+        )
+      }
+    </nav>
   </main>
-
-  <nav class="contenedor vecinos" aria-label="Más episodios">
-    {
-      vecinoAnterior ? (
-        <a
-          class="vecino"
-          href={`/ep/${vecinoAnterior.entrada.id}/`}
-          style={`--acento-vecino: ${vecinoAnterior.acento.hex}; --acento-vecino-rgb: ${vecinoAnterior.acento.rgb};`}
-        >
-          <div class="arte v-fondo">
-            <img
-              src={loading(vecinoAnterior.entrada.data.campeon)}
-              alt=""
-              loading="lazy"
-              width="308"
-              height="560"
-            />
-          </div>
-          <div class="v-velo" aria-hidden="true" />
-          <div class="v-texto">
-            <span class="etiqueta v-eti">
-              <span aria-hidden="true">←</span> EP.{String(vecinoAnterior.entrada.data.orden).padStart(2, '0')} · anterior
-            </span>
-            <span class="vecino-nombre titular">{vecinoAnterior.entrada.data.nombreCampeon}</span>
-          </div>
-        </a>
-      ) : (
-        <span />
-      )
-    }
-    {
-      vecinoSiguiente && (
-        <a
-          class="vecino derecha"
-          href={`/ep/${vecinoSiguiente.entrada.id}/`}
-          style={`--acento-vecino: ${vecinoSiguiente.acento.hex}; --acento-vecino-rgb: ${vecinoSiguiente.acento.rgb};`}
-        >
-          <div class="arte v-fondo">
-            <img
-              src={loading(vecinoSiguiente.entrada.data.campeon)}
-              alt=""
-              loading="lazy"
-              width="308"
-              height="560"
-            />
-          </div>
-          <div class="v-velo" aria-hidden="true" />
-          <div class="v-texto">
-            <span class="etiqueta v-eti">
-              EP.{String(vecinoSiguiente.entrada.data.orden).padStart(2, '0')} · siguiente <span aria-hidden="true">→</span>
-            </span>
-            <span class="vecino-nombre titular">{vecinoSiguiente.entrada.data.nombreCampeon}</span>
-          </div>
-        </a>
-      )
-    }
-  </nav>
 </Base>
 
-<style define:vars={{ acento: acento.hex, 'acento-rgb': acento.rgb }}>
+<style define:vars={{ acento: acento.hex }}>
   .migas {
     display: flex;
     justify-content: space-between;
@@ -381,34 +341,32 @@ const videos = d.videos.map((v, i) => ({
   }
 
   .volver {
-    font-family: var(--mono);
-    font-size: 12.5px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-size: 14.5px;
+    font-weight: 500;
     text-decoration: none;
-    color: var(--muted);
+    color: var(--text);
   }
 
   .volver:hover {
-    color: var(--text);
+    color: #fff;
   }
 
   .marca-mini {
-    font-size: 15px;
+    font-size: 17px;
     color: var(--text);
     text-decoration: none;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
   }
 
   .marca-mini span {
     color: var(--red);
   }
 
-  /* ── Cabecera del episodio ── */
+  /* ── Cabecera del episodio: el único sitio de la página con trama ── */
   .cabecera-ep {
     position: relative;
     margin-top: -66px;
-    min-height: clamp(380px, 52vh, 560px);
+    min-height: clamp(360px, 50vh, 480px);
     display: flex;
     align-items: flex-end;
     overflow: hidden;
@@ -429,12 +387,12 @@ const videos = d.videos.map((v, i) => ({
     background:
       linear-gradient(
         180deg,
-        rgba(10, 10, 12, 0.85) 0%,
-        rgba(10, 10, 12, 0.15) 38%,
-        rgba(10, 10, 12, 0.6) 70%,
+        rgba(10, 10, 12, 0.75) 0%,
+        rgba(10, 10, 12, 0.2) 36%,
+        rgba(10, 10, 12, 0.62) 68%,
         #0a0a0c 98%
       ),
-      linear-gradient(90deg, rgba(10, 10, 12, 0.5) 0%, rgba(10, 10, 12, 0) 50%);
+      linear-gradient(90deg, rgba(10, 10, 12, 0.6) 0%, rgba(10, 10, 12, 0) 60%);
     pointer-events: none;
   }
 
@@ -445,35 +403,26 @@ const videos = d.videos.map((v, i) => ({
   }
 
   .linea-ep {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
     margin: 0 0 10px;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text);
   }
 
   .linea-ep .num {
     color: var(--acento);
+    font-weight: 700;
     white-space: nowrap;
   }
 
-  .linea-ep .sep {
-    color: var(--faint);
-  }
-
   .nombre {
-    font-size: clamp(40px, 14vw, 118px);
+    font-size: clamp(44px, 12vw, 132px);
     color: var(--text);
   }
 
-  .apodo {
-    margin: 8px 0 0;
-    font-size: 16px;
-    color: var(--muted);
-  }
-
   .coach-linea {
-    margin: 14px 0 0;
-    font-size: 16px;
+    margin: 16px 0 0;
+    font-size: 17px;
     color: var(--text);
     text-shadow: 0 1px 8px rgba(10, 10, 12, 0.8);
   }
@@ -486,20 +435,12 @@ const videos = d.videos.map((v, i) => ({
   .coach-linea a {
     color: var(--gold);
     font-weight: 600;
-    text-decoration-color: rgba(200, 170, 110, 0.4);
-    text-underline-offset: 3px;
+    text-decoration-color: rgba(200, 170, 110, 0.45);
+    text-underline-offset: 4px;
   }
 
   .coach-linea a:hover {
     color: var(--text);
-  }
-
-  .coach-rol {
-    font-family: var(--mono);
-    font-size: 11.5px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--muted);
   }
 
   .sin-coach {
@@ -507,40 +448,33 @@ const videos = d.videos.map((v, i) => ({
     font-style: italic;
   }
 
-  /* ── Cuerpo ── */
+  /* ── Cuerpo: secciones separadas por aire, sin cajas ── */
   .cuerpo {
-    padding-top: clamp(36px, 5vw, 56px);
+    display: flex;
+    flex-direction: column;
+    gap: clamp(48px, 6vw, 72px);
+    padding-top: 28px;
   }
 
   /* ── El marcador: las stats del arco en grande ── */
   .marcador {
     display: flex;
     flex-wrap: wrap;
-    align-items: stretch;
-    gap: 0;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface);
-    overflow: hidden;
+    gap: 24px clamp(36px, 6vw, 72px);
+    padding-bottom: 28px;
+    border-bottom: 1px solid var(--line);
   }
 
   .stat {
-    flex: 1 1 0;
-    min-width: 140px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 18px 24px 16px;
-  }
-
-  .stat + .stat {
-    border-left: 1px solid var(--line-soft);
+    gap: 6px;
   }
 
   .stat b {
     font-family: var(--display);
     font-weight: 400;
-    font-size: clamp(28px, 3.2vw, 40px);
+    font-size: clamp(34px, 4vw, 46px);
     line-height: 1;
     letter-spacing: 0.02em;
     color: var(--gold);
@@ -548,39 +482,44 @@ const videos = d.videos.map((v, i) => ({
   }
 
   .stat-eti {
-    font-family: var(--mono);
-    font-size: 10.5px;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: var(--faint);
+    font-size: 13.5px;
+    color: var(--muted);
   }
 
-  .principal {
+  /* ── Cabecera de cada bloque ── */
+  .sub-cab {
     display: flex;
-    flex-direction: column;
-    gap: 32px;
-    align-items: flex-start;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin-bottom: 18px;
   }
 
-  .principal > * {
-    width: 100%;
+  .sub-titulo {
+    font-size: 30px;
+    line-height: 1;
+    color: var(--text);
   }
 
-  .lista-titulo {
-    margin: 0 0 12px;
+  .sub-meta {
+    font-size: 14px;
+    color: var(--muted);
   }
 
+  /* ── Vídeos: el arco es siempre UNA fila en escritorio ── */
   .videos-parrilla {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-    gap: 16px;
+    gap: 28px 20px;
   }
 
-  /* El arco es siempre UNA fila: n vídeos = n columnas. Los arcos de 1 y 2
-     vídeos van centrados y con tope para no hincharse. */
+  .videos-parrilla[data-n='1'] {
+    grid-template-columns: minmax(0, 460px);
+  }
+
   .videos-parrilla[data-n='2'] {
     grid-template-columns: repeat(2, minmax(0, 460px));
-    justify-content: center;
   }
 
   .videos-parrilla[data-n='3'] {
@@ -591,11 +530,6 @@ const videos = d.videos.map((v, i) => ({
     grid-template-columns: repeat(4, 1fr);
   }
 
-  .videos-parrilla[data-solo='si'] {
-    grid-template-columns: minmax(0, 460px);
-    justify-content: center;
-  }
-
   @media (max-width: 980px) {
     .videos-parrilla[data-n='4'] {
       grid-template-columns: repeat(2, 1fr);
@@ -604,40 +538,40 @@ const videos = d.videos.map((v, i) => ({
 
   @media (max-width: 740px) {
     .videos-parrilla,
+    .videos-parrilla[data-n='1'],
     .videos-parrilla[data-n='2'],
     .videos-parrilla[data-n='3'],
-    .videos-parrilla[data-n='4'],
-    .videos-parrilla[data-solo='si'] {
+    .videos-parrilla[data-n='4'] {
       grid-template-columns: 1fr;
     }
   }
 
   .video-carta {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
     text-decoration: none;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    overflow: hidden;
-    background: var(--surface);
-    transition: border-color 0.2s ease, transform 0.2s ease;
-  }
-
-  .video-carta:hover {
-    border-color: rgba(var(--acento-rgb), 0.65);
-    transform: translateY(-2px);
   }
 
   .v-thumb {
     aspect-ratio: 16 / 9;
-    position: relative;
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--surface);
   }
 
   .v-thumb img {
-    transition: transform 0.35s ease;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: saturate(0.9) brightness(0.95);
+    transition: filter 0.2s ease, transform 0.35s ease;
   }
 
-  .video-carta:hover .v-thumb img {
-    transform: scale(1.05);
+  .video-carta:hover .v-thumb img,
+  .video-carta:focus-visible .v-thumb img {
+    filter: none;
+    transform: scale(1.03);
   }
 
   .v-hueco {
@@ -647,118 +581,66 @@ const videos = d.videos.map((v, i) => ({
     background: var(--surface-2);
   }
 
-  .v-play {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    font-size: 26px;
-    color: var(--text);
-    text-shadow: 0 2px 14px rgba(10, 10, 12, 0.9);
-    opacity: 0;
-    transition: opacity 0.2s ease;
-    z-index: 1;
-  }
-
-  .video-carta:hover .v-play,
-  .video-carta:focus-visible .v-play {
-    opacity: 1;
-  }
-
   .v-pie {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 4px 10px;
-    padding: 11px 14px 13px;
+    gap: 2px 10px;
     align-items: baseline;
   }
 
   .v-num {
     font-family: var(--display);
-    font-size: 17px;
+    font-size: 20px;
+    line-height: 1;
     color: var(--acento);
   }
 
   .v-titulo {
     margin: 0;
-    font-size: 14.5px;
+    font-size: 15.5px;
     font-weight: 600;
-    line-height: 1.35;
+    line-height: 1.3;
     color: var(--text);
     overflow-wrap: anywhere;
   }
 
+  .video-carta:hover .v-titulo {
+    color: #fff;
+  }
+
   .v-fecha {
     grid-column: 2;
-    font-family: var(--mono);
-    font-size: 10.5px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--faint);
+    font-size: 13px;
+    color: var(--muted);
   }
 
-  .partidas-cabecera {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 14px;
-    flex-wrap: wrap;
-    margin-bottom: 10px;
-  }
-
-  .partidas-cabecera .lista-titulo {
-    margin: 0;
-  }
-
-  .partidas-resumen {
-    font-family: var(--mono);
-    font-size: 12.5px;
-    letter-spacing: 0.06em;
-    color: var(--gold);
-    font-variant-numeric: tabular-nums;
-  }
-
+  /* ── Partidas: filas con raya fina, sin marco ── */
   .partidas-lista {
     list-style: none;
     margin: 0;
     padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    overflow: hidden;
-  }
-
-  /* el overflow:hidden del marco redondeado recortaría el anillo de foco */
-  .partidas-lista :global(summary.fila:focus-visible) {
-    outline-offset: -3px;
-    border-radius: 6px;
-  }
-
-  .partidas-lista :global(li + li) {
-    border-top: 1px solid var(--line-soft);
+    border-top: 1px solid var(--line);
   }
 
   .partidas-fuente {
-    margin: 10px 2px 0;
-    font-family: var(--mono);
-    font-size: 10.5px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--faint);
-  }
-
-  .notas {
-    margin: 0;
+    margin: 14px 0 0;
+    font-size: 13px;
+    color: var(--muted);
   }
 
   .prosa {
-    margin-top: 14px;
     max-width: 66ch;
+    font-size: 18px;
     color: var(--text);
   }
 
   .prosa :global(p) {
     margin: 0 0 14px;
-    line-height: 1.7;
+    line-height: 1.6;
+  }
+
+  .prosa :global(p:last-child) {
+    margin-bottom: 0;
   }
 
   .prosa :global(a) {
@@ -782,36 +664,24 @@ const videos = d.videos.map((v, i) => ({
     font-weight: 600;
   }
 
-  .pendiente-caja {
-    margin-top: 0;
-    border: 1px dashed var(--line);
-    border-radius: 10px;
-    padding: 22px 24px;
-  }
-
-  .pendiente-caja p {
+  .pendiente {
     margin: 0;
     max-width: 56ch;
-    font-size: 15px;
-    color: var(--faint);
+    font-size: 16px;
+    color: var(--muted);
   }
 
   /* ── Build del coach (solo si el arco la documenta) ── */
   .build-coach {
     display: flex;
     flex-wrap: wrap;
-    gap: clamp(24px, 4vw, 56px);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface);
-    padding: 20px 24px;
+    gap: 28px clamp(32px, 6vw, 80px);
   }
 
   .lista {
-    margin: 8px 0 0;
+    margin: 14px 0 0;
     padding-left: 18px;
-    font-weight: 400;
-    font-size: 14.5px;
+    font-size: 15px;
     color: var(--text);
   }
 
@@ -819,106 +689,74 @@ const videos = d.videos.map((v, i) => ({
     margin: 3px 0;
   }
 
-  /* ── Prev / next: tarjetas con el arte del campeón vecino ── */
+  /* ── Anterior / siguiente: una raya y dos enlaces ── */
   .vecinos {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    margin-top: clamp(48px, 7vw, 80px);
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    border-top: 1px solid var(--line);
+    padding-top: 22px;
   }
 
   .vecino {
-    position: relative;
     display: flex;
-    align-items: flex-end;
-    min-height: 128px;
+    align-items: center;
+    gap: 14px;
+    min-height: 56px;
     text-decoration: none;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    overflow: hidden;
-    background: var(--surface);
-    transition: border-color 0.2s ease, transform 0.2s ease;
   }
 
-  .v-fondo {
-    position: absolute;
-    inset: 0;
+  .vecino img {
+    width: 44px;
+    height: 44px;
+    border-radius: 3px;
+    filter: saturate(0.85);
   }
 
-  .v-fondo img {
-    object-position: center 16%;
-    transition: transform 0.4s ease;
-  }
-
-  .v-velo {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      180deg,
-      rgba(10, 10, 12, 0.35) 0%,
-      rgba(10, 10, 12, 0.55) 55%,
-      rgba(10, 10, 12, 0.94) 100%
-    );
-    pointer-events: none;
-  }
-
-  .vecino:hover {
-    border-color: rgba(var(--acento-vecino-rgb), 0.7);
-    transform: translateY(-2px);
-  }
-
-  .vecino:hover .v-fondo img {
-    transform: scale(1.05);
-  }
-
-  .v-texto {
-    position: relative;
+  .vecino-texto {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 22px 18px 14px;
-    width: 100%;
-    background: linear-gradient(0deg, rgba(10, 10, 12, 0.78), rgba(10, 10, 12, 0));
   }
 
-  .v-eti {
-    color: var(--text);
-    opacity: 0.85;
-    text-shadow: 0 1px 6px rgba(10, 10, 12, 0.9);
-  }
-
-  .vecino.derecha .v-texto {
+  .vecino.derecha .vecino-texto {
     text-align: right;
   }
 
+  .vecino-eti {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
   .vecino-nombre {
-    font-size: clamp(26px, 3vw, 34px);
+    font-size: 24px;
+    line-height: 1.1;
     color: var(--text);
-    text-shadow: 0 1px 12px rgba(10, 10, 12, 0.8);
+  }
+
+  .vecino:hover .vecino-nombre {
+    color: #fff;
+  }
+
+  .vecino:hover img {
+    filter: none;
   }
 
   @media (max-width: 860px) {
-    .stat {
-      min-width: calc(50% - 1px);
-    }
-    .stat:nth-child(odd) {
-      border-left: 0;
-    }
-    .stat:nth-child(n + 3) {
-      border-top: 1px solid var(--line-soft);
-    }
     .cabecera-ep {
       margin-top: -62px;
     }
     .marca-mini {
       display: none;
     }
-    .vecinos {
-      grid-template-columns: 1fr;
-    }
-    .vecino {
-      min-height: 104px;
-    }
   }
 
+  @media (max-width: 480px) {
+    .marcador {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .vecino-nombre {
+      font-size: 20px;
+    }
+  }
 </style>
